@@ -1,0 +1,153 @@
+{% set S = {
+ "academics": ["✎", "LEARNING", "Academics", "Your subjects, syllabus and study materials.", "SUBJECT", ["title:Subject name", "subject_code:Subject code", "semester:Semester"]],
+ "announcements": ["◉", "UPDATES", "Announcements", "What's happening around your campus.", "CAMPUS NOTICE", ["title:Notice title"]],
+ "resources": ["▤", "MATERIALS", "Study Resources", "Notes, PDFs and learning materials.", "RESOURCE", ["title:Resource title"]],
+ "library": ["▥", "KNOWLEDGE", "Library", "Books uploaded by the admin, free to download.", "LIBRARY BOOK", ["title:Book title", "author_name:Author name"]],
+ "forums": ["◎", "COMMUNITY", "Student Forums", "Share knowledge. Ask questions. Help each other.", "STUDENT DISCUSSION", ["title:Discussion title"]]} %}
+<!DOCTYPE html>
+<html>
+<head>
+    <title>CampNexus | College Portal</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+{% macro cards(empty) %}
+<div class="content-grid">
+{% for i in data %}
+    <div class="content-card{{ ' resource-card' if i.filename }}">
+        {% if i.filename %}<span class="file-icon">PDF</span>{% else %}<span class="eyebrow">{{ S[page][4] }}</span>{% endif %}
+        <h2>{{ i.title }}</h2>
+        {% if i.subject_code or i.semester %}<p>{{ i.subject_code }} · {{ i.semester }}</p>{% endif %}
+        {% if i.author_name %}<p>Author: {{ i.author_name }}</p>{% endif %}
+        <p>{{ i.description }}</p>
+        {% if page == "academics" %}<a href="/subject/{{ i.id }}" class="card-link">Open Subject →</a>{% endif %}
+        {% if i.filename %}<a href="{{ url_for('static', filename='uploads/' + i.filename) }}" download class="card-link">Download PDF ↓</a>{% endif %}
+        {% if page in ["announcements", "forums"] %}<small>Posted by {{ i.author }}</small>{% endif %}
+        {% if page == "forums" %}
+            {% for r in replies if r.parent == i.id %}<p class="reply">↳ Anonymous: {{ r.description }}{% if role == "admin" %} <a href="/delete/{{ r.id }}" class="delete-link">Delete</a>{% endif %}</p>{% endfor %}
+            {% if user %}<form action="/add/forums" method="POST"><input type="hidden" name="parent" value="{{ i.id }}"><input name="description" placeholder="Reply anonymously" required><button>Reply</button></form>{% endif %}
+        {% endif %}
+        {% if role == "admin" %}<a href="/delete/{{ i.id }}" class="delete-link">Delete</a>{% endif %}
+    </div>
+{% else %}<p class="empty-message">{{ empty }}</p>
+{% endfor %}
+</div>
+{% endmacro %}
+
+<header>
+    <a href="/" class="logo">✦ CampNexus</a>
+    <nav><a href="/">Home</a>{% for k, s in S.items() %}<a href="/?page={{ k }}">{{ s[2] }}</a>{% endfor %}</nav>
+    <div class="account">
+    {% if user %}
+        <span class="username">{{ user }}</span>{% if role == "admin" %}<span class="admin-tag">Admin</span>{% endif %}
+        <a href="/logout">Log out</a>
+    {% else %}
+        <a href="/login">Login</a><a href="/register" class="register-link">Join us ↗</a>
+    {% endif %}
+    </div>
+</header>
+
+<main>
+{% if page == "home" %}
+<section class="hero">
+    <div class="hero-content">
+        <span class="eyebrow">YOUR CAMPUS. ONE PLATFORM.</span>
+        <h1>Everything your<br>college life needs.</h1>
+        <p>A connected space for academics, learning resources, college updates and student communities.</p>
+        <a href="/?page=academics" class="primary-btn">Explore CampNexus →</a>
+    </div>
+    <div class="hero-art">
+        <div class="art-circle"><span>✦</span></div>
+        <div class="art-note">✧ Learn. Connect. Grow.</div>
+    </div>
+</section>
+<section class="welcome">
+    <span class="eyebrow">CAMPUS AT A GLANCE</span>
+    <h2>Explore your campus</h2>
+    <p>Everything organised in one place.</p>
+</section>
+<div class="module-grid">
+{% for k, s in S.items() %}
+    <a href="/?page={{ k }}" class="module-card">
+        <span class="card-icon">{{ s[0] }}</span>
+        <span class="card-number">0{{ loop.index }} / {{ s[1] }}</span>
+        <h3>{{ s[2] }}</h3>
+        <p>{{ s[3] }}</p>
+        <span class="card-link">Explore section ↗</span>
+    </a>
+{% endfor %}
+</div>
+
+{% elif page in ["login", "register"] %}
+{% set reg = page == "register" %}
+<div class="form-page">
+    <div class="form-heading">
+        <span class="eyebrow">{{ "JOIN OUR COMMUNITY" if reg else "WELCOME BACK" }}</span>
+        <h1>{{ "Create your account" if reg else "Login to CampNexus" }}</h1>
+    </div>
+    <form method="POST" action="/{{ page }}" class="main-form">
+        <label>Username</label><input name="username" required>
+        <label>Password</label><input name="password" type="password" {% if reg %}minlength="8"{% endif %} required>
+        <button class="primary-btn">{{ "Create Account" if reg else "Login" }} →</button>
+        <p class="form-bottom">{% if reg %}Already registered? <a href="/login">Login here</a>{% else %}No account? <a href="/register">Register here</a>{% endif %}</p>
+    </form>
+</div>
+
+{% elif page == "subject" %}
+<div class="page-heading">
+    <a href="/?page=academics" class="back-link">← Back to Academics</a>
+    <span class="eyebrow">SUBJECT DETAILS</span>
+    <h1>{{ subject.title }}</h1>
+    <p>{{ subject.subject_code }} · {{ subject.semester }}</p>
+    <p>{{ subject.description }}</p>
+</div>
+{% if role == "admin" %}
+<form action="/add/resources" method="POST" enctype="multipart/form-data" class="admin-form">
+    <h3>＋ Upload Study Material</h3>
+    <input type="hidden" name="subject_id" value="{{ subject.id }}">
+    <input name="title" placeholder="Resource title" required>
+    <input type="file" name="document" accept=".pdf" required>
+    <button class="primary-btn">Upload PDF</button>
+</form>
+{% endif %}
+<div class="section-heading"><h2>Study Materials</h2><span>{{ data|length }} files</span></div>
+{{ cards("No study materials uploaded yet.") }}
+
+{% else %}
+{% set sec = S[page] %}
+<div class="page-heading">
+    <span class="eyebrow">{{ sec[1] }}</span>
+    <h1>{{ sec[2] }}</h1>
+    <p>{{ sec[3] }}</p>
+</div>
+{% if role == "admin" or (page == "forums" and user) %}
+<form action="/add/{{ page }}" method="POST" enctype="multipart/form-data" class="admin-form">
+    <h3>＋ Add to {{ sec[2] }}</h3>
+    {% for f in sec[5] %}{% set n, ph = f.split(":") %}
+    <input name="{{ n }}" placeholder="{{ ph }}"{% if n == "title" %} required{% endif %}{% if n == "copies" %} type="number" min="0"{% endif %}>
+    {% endfor %}
+    {% if page in ["resources", "library"] %}<input type="file" name="document" accept=".pdf" required>{% endif %}
+    <textarea name="description" placeholder="Description"></textarea>
+    <button class="primary-btn">Publish</button>
+</form>
+{% elif page == "forums" %}
+<p class="empty-message"><a href="/login">Login</a> to start a discussion.</p>
+{% endif %}
+{% if page in ["academics", "library"] %}
+<form method="GET" action="/" class="search-form">
+    <input type="hidden" name="page" value="{{ page }}">
+    <input name="search" placeholder="Search..."><button>Search ↗</button>
+</form>
+{% endif %}
+{{ cards("Nothing here yet.") }}
+{% endif %}
+</main>
+
+<footer>
+    <div class="footer-content"><h2>✦ CampNexus</h2><p>Your College. Your Community. Your Future.</p></div>
+    <div class="footer-bottom"><p>© 2026 CampNexus | College Integrated Portal</p><p>Made for a smarter campus.</p></div>
+</footer>
+</body>
+</html>
